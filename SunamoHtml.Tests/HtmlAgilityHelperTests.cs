@@ -1,21 +1,21 @@
 
 using SunamoHtml.Html;
-using System.Text;
-using System.Text.RegularExpressions;
-using TextCopy;
 
 namespace SunamoHtml.Tests;
 
 public class HtmlAgilityHelperTests
 {
+    /// <summary>
+    /// A document loaded from markup finds a nested node by its attribute.
+    /// </summary>
     [Fact]
-    public async Task CreateHtmlDocumentTest()
+    public void CreateHtmlDocumentTest()
     {
-        HttpClient httpClient = new();
-        var html = await httpClient.GetStringAsync("https://www.sreality.cz//detail/pronajem/byt/1+1/praha-troja-trojska/2113655372");
         var htmlDocument = HtmlAgilityHelper.CreateHtmlDocument();
-        htmlDocument.LoadHtml(html);
+        htmlDocument.LoadHtml("<html><body><div><div class=\"css-j7qwjs\">detail</div></div></body></html>");
         var node = HtmlAgilityHelper.NodeWithAttr(htmlDocument.DocumentNode, true, "div", "class", "css-j7qwjs");
+
+        Assert.Equal("detail", node.InnerText);
     }
     [Fact]
     public void PairsDdDtTest2()
@@ -101,37 +101,33 @@ public class HtmlAgilityHelperTests
         var grid__cells = HtmlAgilityHelper.NodesWithAttr(c_products__list, false, "div", "class", "grid__cell", true);
         Assert.Equal(23, grid__cells.Count);
     }
+    /// <summary>
+    /// Links are collected from the direct ad blocks only and a block without a link is skipped.
+    /// </summary>
     [Fact]
-    public void Test1()
+    public void NodesWithAttrFindsAdLinksTest()
     {
+        const string ad = "<div class=\"col-xs-12\"><div class=\"poh0 inz\"><div class=\"inz-but clearfix\">{0}</div></div></div>";
+        var input = "<div class=\"row inzlist\">"
+            + string.Format(ad, "<a href=\"./user/1\">first</a>")
+            + string.Format(ad, string.Empty)
+            + "<div class=\"col-xs-12\">no wrapper</div>"
+            + string.Format(ad, "<a href=\"./user/2\">second</a>")
+            + "</div>";
         var htmlDocument = HtmlAgilityHelper.CreateHtmlDocument();
-        htmlDocument.Load(@"E:\vs\Projects\_tests\CompareTwoFiles\CompareTwoFiles\html\2.html");
-        var adsParent = htmlDocument.DocumentNode.FirstChild; //HtmlAgilityHelper.NodeWithAttr(hd.DocumentNode, true, "div", "class", "row inzlist");
-        var ads = HtmlAgilityHelper.NodesWithAttr(adsParent, false, "div", "class", "col-xs-12", false);
-        List<string> urls = new();
-        StringBuilder stringBuilder = new();
-        var i = 0;
-        foreach (var item in ads)
+        htmlDocument.LoadHtml(input);
+
+        var urls = new List<string>();
+        foreach (var item in HtmlAgilityHelper.NodesWithAttr(htmlDocument.DocumentNode.FirstChild, false, "div", "class", "col-xs-12", false))
         {
-            var wrapperInz = HtmlAgilityHelper.NodeWithAttr(item, false, "div", "class", "poh0", true);
-            if (wrapperInz == null)
-            {
-                Console.WriteLine("wrapperInz == null");
-                continue;
-            }
-            var button = HtmlAgilityHelper.NodeWithAttr(wrapperInz, true, "div", "class", "inz-but clearfix", false);
+            var wrapper = HtmlAgilityHelper.NodeWithAttr(item, false, "div", "class", "poh0", true);
+            if (wrapper == null) continue;
+            var button = HtmlAgilityHelper.NodeWithAttr(wrapper, true, "div", "class", "inz-but clearfix", false);
             var anchor = HtmlAgilityHelper.Node(button, true, "a");
-            if (anchor == null)
-            {
-                Console.WriteLine("Ad was skipped");
-                // I do not know yet why it happens
-                continue;
-            }
-            var hrefUserDetail = "https://www.seznamka.cz" + HtmlAssistant.GetValueOfAttribute("href", anchor).TrimStart('.');
-            urls.Add(hrefUserDetail);
-            stringBuilder.AppendLine(hrefUserDetail);
-            i++;
+            if (anchor == null) continue;
+            urls.Add(HtmlAssistant.GetValueOfAttribute("href", anchor).TrimStart('.'));
         }
-        ClipboardService.SetText(stringBuilder.ToString());
+
+        Assert.Equal(new[] { "/user/1", "/user/2" }, urls);
     }
 }
